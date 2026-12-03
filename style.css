@@ -20,7 +20,6 @@
   box-sizing: border-box;
 }
 
-/* hidden всегда должен побеждать display из других правил */
 [hidden] {
   display: none !important;
 }
@@ -29,7 +28,7 @@ html,
 body {
   margin: 0;
   height: 100%;
-  overflow: hidden;              /* куча QR не должна создавать скролл */
+  overflow: hidden;
   background: var(--bg);
 }
 
@@ -48,8 +47,8 @@ body {
   inset: 0;
   width: 100%;
   height: 100%;
-  pointer-events: none;          /* клики проходят к интерфейсу */
-  z-index: 5;                    /* QR падают ПОВЕРХ лица и поля ввода */
+  pointer-events: none;
+  z-index: 5;
 }
 
 /* ---------- Каркас ---------- */
@@ -66,7 +65,6 @@ body {
   padding: clamp(16px, 6vh, 64px) 16px calc(16px + env(safe-area-inset-bottom, 0px));
 }
 
-
 /* ---------- Лицо ---------- */
 
 .face {
@@ -76,10 +74,8 @@ body {
   aspect-ratio: 1 / 1;
   display: grid;
   place-items: center;
-  /* фон прозрачный: webm с альфа-каналом должен «просвечивать» */
 }
 
-/* Все медиа внутри лица — абсолютный слой, друг над другом */
 .face-media {
   position: absolute;
   inset: 0;
@@ -90,42 +86,23 @@ body {
   transition: opacity 0.15s ease;
 }
 
-/* idle всегда виден */
 .face-idle {
   opacity: 1;
-						  
-				
-						
-		   
-							
-						
-								  
-							   
-											 
-															 
 }
 
-/* spit скрыт, пока не начнётся плевок */
 .face-spit {
   opacity: 0;
   pointer-events: none;
 }
 
-/* Во время плевка idle прячется, spit показывается */
 .face.is-spitting .face-idle {
   opacity: 0;
-					
- 
-			
-			 
-			   
-																												 					
 }
 
 .face.is-spitting .face-spit {
   opacity: 1;
+}
 
-							  
 /* ---------- Поле ввода ---------- */
 
 .composer {
@@ -144,7 +121,6 @@ body {
 .composer:focus-within {
   border-color: var(--border-strong);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.07);
-	  
 }
 
 .composer textarea {
@@ -158,7 +134,7 @@ body {
   background: transparent;
   color: inherit;
   font: inherit;
-  font-size: 16px;               /* 16px — чтобы iOS не зумил при фокусе */
+  font-size: 16px;
   line-height: 1.45;
 }
 
@@ -259,16 +235,10 @@ body {
 }
 
 @media (max-width: 480px) {
-  .app {
-    gap: 10px;
-  }
-
-  .face {
-    width: min(360px, 74vw);
-  }
+  .app { gap: 10px; }
+  .face { width: min(360px, 74vw); }
 }
 
-/* Уважаем пользователей, отключивших анимации */
 @media (prefers-reduced-motion: reduce) {
   .dots i {
     animation: none;
