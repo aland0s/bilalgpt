@@ -34,7 +34,7 @@ export const CONFIG = {
 
   physics: {
     gravity: 1.2,
-    spitVelocity: { x: 3, y: -12 },   // начальный импульс «выплёвывания» (px/шаг)
+    spitVelocity: { x: -2, y: -12 },   // начальный импульс «выплёвывания» (px/шаг)
     friction: 0.4,
     restitution: 0.35,
     qrSize: 150,                      // размер QR в мире, px
