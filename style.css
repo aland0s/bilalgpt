@@ -1,0 +1,234 @@
+/* ============================================================
+   Минимализм в духе ChatGPT: белый фон, чёрный текст, тонкие рамки
+   ============================================================ */
+
+:root {
+  --bg: #ffffff;
+  --fg: #0d0d0d;
+  --muted: #8a8a8a;
+  --border: #e6e6e6;
+  --border-strong: #c4c4c4;
+  --danger: #d93025;
+  --radius: 18px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* hidden всегда должен побеждать display из других правил */
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;              /* куча QR не должна создавать скролл */
+  background: var(--bg);
+}
+
+body {
+  font-family: var(--font);
+  color: var(--fg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
+}
+
+/* ---------- Слой физики ---------- */
+
+#physics {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;          /* клики проходят к интерфейсу */
+  z-index: 5;                    /* QR падают ПОВЕРХ лица и поля ввода */
+}
+
+/* ---------- Каркас ---------- */
+
+.app {
+  position: relative;
+  z-index: 2;
+  height: 100dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(16px, 6vh, 64px) 16px calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+/* ---------- Лицо ---------- */
+
+.face {
+  flex: none;
+  width: min(360px, 70vw);
+  aspect-ratio: 1 / 1;
+  display: grid;
+  place-items: center;
+  /* фон прозрачный: webm с альфа-каналом должен «просвечивать» */
+}
+
+.face > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* ---------- Поле ввода ---------- */
+
+.composer {
+  width: min(640px, 100%);
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px 8px 8px 16px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.composer:focus-within {
+  border-color: var(--border-strong);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.07);
+}
+
+.composer textarea {
+  flex: 1 1 auto;
+  min-height: 24px;
+  max-height: 140px;
+  padding: 6px 0;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;               /* 16px — чтобы iOS не зумил при фокусе */
+  line-height: 1.45;
+}
+
+.composer textarea::placeholder {
+  color: var(--muted);
+}
+
+.composer textarea:disabled {
+  opacity: 0.5;
+}
+
+.composer button {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+  color: #fff;
+  cursor: pointer;
+  transition: opacity 0.15s ease, transform 0.1s ease;
+}
+
+.composer button:hover:not(:disabled) {
+  opacity: 0.85;
+}
+
+.composer button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.composer button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* ---------- Статус ---------- */
+
+.status {
+  min-height: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.3;
+  color: var(--muted);
+}
+
+.status.is-error {
+  color: var(--danger);
+}
+
+.dots {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: dot-pulse 1.2s infinite ease-in-out;
+}
+
+.dots i:nth-child(2) { animation-delay: 0.15s; }
+.dots i:nth-child(3) { animation-delay: 0.3s; }
+
+@keyframes dot-pulse {
+  0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
+  40%           { opacity: 1;    transform: translateY(-2px); }
+}
+
+/* ---------- Подпись ---------- */
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* ---------- Служебное ---------- */
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 480px) {
+  .app {
+    gap: 10px;
+  }
+
+  .face {
+    width: min(360px, 74vw);
+  }
+}
+
+/* Уважаем пользователей, отключивших анимации */
+@media (prefers-reduced-motion: reduce) {
+  .dots i {
+    animation: none;
+    opacity: 0.6;
+  }
+}
