@@ -6,14 +6,14 @@ import { CONFIG } from './config.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** Обрезка до max «видимых» символов (корректно с эмодзи и суррогатами) */
+																																 
 function truncate(text, max) {
   const chars = Array.from(text);
   if (chars.length <= max) return text;
   return chars.slice(0, max - 1).join('').trimEnd() + '…';
 }
 
-/** Приводим ответ LLM к одной аккуратной строке */
+																					  
 function normalizeAnswer(raw) {
   return String(raw).replace(/\s+/g, ' ').trim();
 }
@@ -40,8 +40,8 @@ const hasMatter = typeof window.Matter !== 'undefined';
 const hasQrLib  = typeof window.qrcode === 'function';
 
 if (hasQrLib) {
-  // qrcode-generator по умолчанию кодирует по одному байту на символ — кириллица
-  // превратилась бы в кашу. Принудительно включаем UTF-8.
+																																	
+																								  
   const encoder = new TextEncoder();
   window.qrcode.stringToBytes = (str) => Array.from(encoder.encode(str));
 }
@@ -59,13 +59,13 @@ const Sound = {
     this.src = src;
   },
 
-  /** Вызывается на первом пользовательском жесте (сабмит) */
+																										  
   async unlock() {
     if (!this.ctx) {
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
-      this._load(); // грузим фоном, не блокируя UI
+      this._load();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
       try { await this.ctx.resume(); } catch (_) { /* игнорируем */ }
@@ -100,28 +100,32 @@ const Sound = {
 };
 
 /* ============================================================
-   Лицо: video или lottie
+   Лицо: режимы
+   - 'single'    — одно видео/lottie, играет по триггеру (старое поведение)
+   - 'idle-spit' — idle крутится в цикле, spit играет поверх по триггеру
    ============================================================ */
 
-let faceKind = 'none';
-let videoEl = null;
-let lottieEl = null;
+let faceMode = 'none';         // 'single' | 'idle-spit' | 'none'
+let faceKind = 'none';         // 'video' | 'lottie' | 'none'
+					
 
-function buildFace() {
-  faceEl.innerHTML = '';
-  const { mode, src } = CONFIG.face;
+let idleMedia = null;          // видео или lottie-player для idle
+let spitMedia = null;          // видео или lottie-player для плевка
+									
 
-  if (mode === 'lottie') {
+/** Универсальный конструктор медиа (video или lottie) */
+function createMedia(cfg, src, { loop = false, autoplay = false } = {}) {
+  if (cfg.mode === 'lottie') {
     const player = document.createElement('lottie-player');
     player.setAttribute('src', src);
     player.setAttribute('background', 'transparent');
-    player.setAttribute('speed', '1');
+									  
     player.setAttribute('renderer', 'svg');
-    // без атрибута loop — проигрываем один раз по триггеру
-    faceEl.appendChild(player);
-    lottieEl = player;
-    faceKind = 'lottie';
-    return;
+    if (loop) player.setAttribute('loop', '');
+    if (autoplay) player.setAttribute('autoplay', '');
+    return player;
+						
+		   
   }
 
   const video = document.createElement('video');
@@ -131,32 +135,129 @@ function buildFace() {
   video.preload = 'auto';
   video.setAttribute('playsinline', '');
   video.setAttribute('muted', '');
-  video.addEventListener('ended', () => {
-    // Возвращаемся на первый кадр — «лицо в покое»
-    try {
-      video.pause();
-      video.currentTime = 0;
-    } catch (_) { /* игнорируем */ }
-  });
+  if (loop) video.loop = true;
+  if (autoplay) {
+    video.autoplay = true;
+    const p = video.play();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  }
+  return video;
+}
 
-  faceEl.appendChild(video);
-  videoEl = video;
-  faceKind = 'video';
+function buildFace() {
+  faceEl.innerHTML = '';
+  const cfg = CONFIG.face;
+  const idleSrc   = cfg.idleSrc || null;
+  const spitSrc   = cfg.spitSrc || null;
+  const singleSrc = cfg.src     || null;
+
+  if (idleSrc) {
+    buildIdleSpit(cfg, idleSrc, spitSrc);
+  } else if (spitSrc) {
+    // есть только spit — ведём себя как в старом режиме
+    buildSingle(cfg, spitSrc);
+  } else if (singleSrc) {
+    buildSingle(cfg, singleSrc);
+  } else {
+    faceMode = 'none';
+    faceKind = 'none';
+  }
+}
+
+function buildSingle(cfg, src) {
+  faceMode = 'single';
+  faceKind = cfg.mode === 'lottie' ? 'lottie' : 'video';
+
+  const media = createMedia(cfg, src, { loop: false, autoplay: false });
+  media.classList.add('face-media', 'face-spit');
+  faceEl.appendChild(media);
+  spitMedia = media;
+
+  // После проигрывания — возвращаемся на первый кадр
+  if (faceKind === 'video') {
+    media.addEventListener('ended', () => {
+      try { media.pause(); media.currentTime = 0; } catch (_) { /* игнорируем */ }
+    });
+  }
+}
+
+function buildIdleSpit(cfg, idleSrc, spitSrc) {
+  faceMode = 'idle-spit';
+  faceKind = cfg.mode === 'lottie' ? 'lottie' : 'video';
+
+  // idle — всегда крутится
+  const idle = createMedia(cfg, idleSrc, { loop: true, autoplay: true });
+  idle.classList.add('face-media', 'face-idle');
+  faceEl.appendChild(idle);
+  idleMedia = idle;
+
+  // spit — поверх idle, играет один раз
+  if (spitSrc) {
+    const spit = createMedia(cfg, spitSrc, { loop: false, autoplay: false });
+    spit.classList.add('face-media', 'face-spit');
+    faceEl.appendChild(spit);
+    spitMedia = spit;
+
+    if (faceKind === 'video') {
+      spit.addEventListener('ended', onSpitEnded);
+    } else {
+      spit.addEventListener('complete', onSpitEnded);
+    }
+  }
 }
 
 function playFaceAnimation() {
-  if (faceKind === 'video' && videoEl) {
-    try { videoEl.currentTime = 0; } catch (_) { /* игнорируем */ }
-    const p = videoEl.play();
+  if (!spitMedia) return;
+
+  if (faceKind === 'video') {
+    try { spitMedia.currentTime = 0; } catch (_) { /* игнорируем */ }
+    const p = spitMedia.play();
     if (p && typeof p.catch === 'function') p.catch(() => {});
-    return;
-  }
-  if (faceKind === 'lottie' && lottieEl) {
+  } else {
+   
+										  
     try {
-      lottieEl.stop();
-      lottieEl.play();
+      spitMedia.stop();
+      spitMedia.play();
     } catch (_) { /* плеер мог ещё не загрузиться */ }
   }
+
+  if (faceMode === 'idle-spit') {
+    faceEl.classList.add('is-spitting');
+    pauseIdle();
+  }
+}
+
+function onSpitEnded() {
+  faceEl.classList.remove('is-spitting');
+  resumeIdle();
+}
+
+function pauseIdle() {
+  if (!idleMedia) return;
+  try {
+    if (faceKind === 'video') idleMedia.pause();
+    else idleMedia.pause?.();
+  } catch (_) { /* игнорируем */ }
+}
+
+function resumeIdle() {
+  if (!idleMedia) return;
+  try {
+    if (faceKind === 'video') {
+      const p = idleMedia.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } else {
+      idleMedia.play?.();
+    }
+  } catch (_) { /* игнорируем */ }
+}
+
+/** Разблокировка idle-медиа по первому пользовательскому жесту (для iOS) */
+function resumeMediaOnGesture() {
+  if (faceMode !== 'idle-spit') return;
+  if (faceEl.classList.contains('is-spitting')) return;
+  resumeIdle();
 }
 
 /* ============================================================
@@ -165,8 +266,8 @@ function playFaceAnimation() {
 
 const state = {
   busy: false,
-  qrBodies: [],           // тела в порядке появления (для удаления старых)
-  textures: new Map(),    // body.id -> canvas с QR
+  qrBodies: [],
+  textures: new Map(),
   walls: [],
   dpr: 1,
 };
@@ -182,22 +283,22 @@ function initPhysics() {
   rebuildWalls();
 }
 
-/** Стены и пол по границам окна. При ресайзе пересоздаём, QR не трогаем. */
+																																 
 function rebuildWalls() {
   if (!world) return;
 
   const w = window.innerWidth;
   const h = window.innerHeight;
-  const t = 400; // толщина стен с большим запасом
+  const t = 400;
 
   if (state.walls.length) {
     Matter.Composite.remove(world, state.walls);
   }
 
   state.walls = [
-    // пол: верхняя грань ровно по нижней границе окна
+																							 
     Matter.Bodies.rectangle(w / 2, h + t / 2, w * 4, t, { isStatic: true, label: 'floor' }),
-    // стены
+				 
     Matter.Bodies.rectangle(-t / 2, h / 2, t, h * 4, { isStatic: true, label: 'wall-left' }),
     Matter.Bodies.rectangle(w + t / 2, h / 2, t, h * 4, { isStatic: true, label: 'wall-right' }),
   ];
@@ -205,7 +306,7 @@ function rebuildWalls() {
   Matter.Composite.add(world, state.walls);
 }
 
-/** Размер canvas под устройства с DPR > 1 */
+																 
 function resizeCanvas() {
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const w = window.innerWidth;
@@ -219,7 +320,7 @@ function resizeCanvas() {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 }
 
-/** Точка «рот» в координатах окна */
+															   
 function mouthPoint() {
   const rect = faceEl.getBoundingClientRect();
   if (!rect.width || !rect.height) {
@@ -231,20 +332,20 @@ function mouthPoint() {
   };
 }
 
-/**
- * Рисует QR в offscreen-canvas.
- * @returns {HTMLCanvasElement|null}
- */
+   
+									   
+									
+   
 function makeQrTexture(text, sizeCss) {
   if (!hasQrLib) return null;
 
   try {
-    const qr = window.qrcode(0, 'L'); // 0 = автоподбор версии, L = максимальная ёмкость
+    const qr = window.qrcode(0, 'L');
     qr.addData(text);
     qr.make();
 
     const count = qr.getModuleCount();
-    const quiet = 4;                       // «тихая зона» — обязательна для сканера
+    const quiet = 4;
     const total = count + quiet * 2;
 
     const px = Math.max(64, Math.round(sizeCss * state.dpr));
@@ -275,7 +376,7 @@ function makeQrTexture(text, sizeCss) {
   }
 }
 
-/** Удаляет QR из мира, из текстур и из очереди */
+																				  
 function removeQr(body) {
   if (!world) return;
   Matter.Composite.remove(world, body);
@@ -284,7 +385,7 @@ function removeQr(body) {
   if (i !== -1) state.qrBodies.splice(i, 1);
 }
 
-/** «Выплёвывает» новый QR из точки рта */
+																	  
 function spawnQr(text) {
   if (!world) return;
 
@@ -303,7 +404,7 @@ function spawnQr(text) {
     angle: (Math.random() - 0.5) * 0.5,
   });
 
-  // Небольшой разброс, чтобы кучка выглядела живее
+																						   
   Matter.Body.setVelocity(body, {
     x: p.spitVelocity.x * (0.5 + Math.random()),
     y: p.spitVelocity.y * (0.75 + Math.random() * 0.5),
@@ -314,13 +415,13 @@ function spawnQr(text) {
   state.textures.set(body.id, texture);
   state.qrBodies.push(body);
 
-  // Лимит: удаляем самые старые
+													   
   while (state.qrBodies.length > CONFIG.limits.maxQrOnScreen) {
     removeQr(state.qrBodies[0]);
   }
 }
 
-/** Отрисовка всех QR поверх пустого canvas */
+																		
 function renderQr() {
   const w = window.innerWidth;
   const h = window.innerHeight;
@@ -336,7 +437,7 @@ function renderQr() {
     ctx.translate(body.position.x, body.position.y);
     ctx.rotate(body.angle);
 
-    // лёгкая тень — чтобы кучка читалась как объём
+																						 
     ctx.shadowColor = 'rgba(0, 0, 0, 0.12)';
     ctx.shadowBlur = 8;
     ctx.shadowOffsetY = 2;
@@ -346,7 +447,7 @@ function renderQr() {
   }
 }
 
-/* ---------- Цикл: фиксированный шаг физики + рендер ---------- */
+																								   
 
 const STEP = 1000 / 60;
 let lastTime = 0;
@@ -357,7 +458,7 @@ function loop(now) {
   let dt = now - lastTime;
   lastTime = now;
 
-  // после сворачивания вкладки не даём физике «прыгнуть»
+																									   
   if (dt > 100) dt = 100;
   accumulator += dt;
 
@@ -408,6 +509,26 @@ async function askWorker(prompt) {
 }
 
 /* ============================================================
+   Тестовый режим
+   ============================================================ */
+
+let testCounter = 0;
+
+function isTestPrompt(prompt) {
+  const cfg = CONFIG.test;
+  if (!cfg || !cfg.enabled) return false;
+  const normalized = prompt.trim().toLowerCase();
+  return (cfg.prompts || []).some(
+    (p) => String(p).trim().toLowerCase() === normalized
+  );
+}
+
+function nextTestAnswer() {
+  testCounter += 1;
+  return `${CONFIG.test.answer} (тест #${testCounter})`;
+}
+
+/* ============================================================
    UI: статус, блокировка, авторазмер textarea
    ============================================================ */
 
@@ -432,6 +553,14 @@ function autoGrow() {
    Основной сценарий
    ============================================================ */
 
+/** Запускает анимацию плевка, ждёт открытия рта, играет звук, спавнит QR */
+async function runSpitSequence(answerText) {
+  playFaceAnimation();
+  await wait(CONFIG.mouth.qrSpawnTimeMs);
+  Sound.play();
+  spawnQr(answerText);
+}
+
 async function onSubmit(event) {
   event.preventDefault();
   if (state.busy) return;
@@ -442,12 +571,27 @@ async function onSubmit(event) {
     return;
   }
 
-  // Разблокировка звука должна произойти в обработчике жеста
+  // Разблокировка звука и idle-медиа должна произойти в обработчике жеста
   Sound.unlock();
+  resumeMediaOnGesture();
 
   setBusy(true);
-  setStatus('thinking');
 
+  // --- Тестовый режим: без обращения к LLM ---
+  if (isTestPrompt(prompt)) {
+    inputEl.value = '';
+    autoGrow();
+    setStatus(null);
+    try {
+      await runSpitSequence(nextTestAnswer());
+    } finally {
+      setBusy(false);
+    }
+    return;
+  }
+
+  // --- Обычный режим: идём в воркер ---
+  setStatus('thinking');
   try {
     const answer = await askWorker(prompt);
 
@@ -455,15 +599,15 @@ async function onSubmit(event) {
     autoGrow();
     setStatus(null);
 
-    // 1) запускаем анимацию рта
-    playFaceAnimation();
+													
+						
 
-    // 2) ждём момент, когда рот открыт
-    await wait(CONFIG.mouth.qrSpawnTimeMs);
+															   
+										   
 
-    // 3) плюём: звук + рождение QR
-    Sound.play();
-    spawnQr(answer);
+    await runSpitSequence(answer);
+				 
+					
   } catch (err) {
     setStatus('error', err.message || 'Не удалось получить ответ, попробуй ещё раз');
   } finally {
@@ -477,7 +621,7 @@ async function onSubmit(event) {
 
 function onResize() {
   resizeCanvas();
-  rebuildWalls(); // QR-тела остаются на месте — двигаются только стены
+  rebuildWalls();
 }
 
 function init() {
@@ -492,7 +636,7 @@ function init() {
 
   inputEl.addEventListener('input', () => {
     autoGrow();
-    // убираем старую ошибку, как только пользователь начал печатать
+																														 
     if (statusRow.classList.contains('is-error')) setStatus(null);
   });
 
@@ -510,7 +654,7 @@ function init() {
   });
   window.addEventListener('orientationchange', () => setTimeout(onResize, 200));
 
-  // Диагностика: если CDN не поднялся — говорим об этом в интерфейсе
+																														
   if (!hasMatter || !hasQrLib) {
     setStatus('error', 'Не загрузились библиотеки с CDN. Проверь сеть и обнови страницу.');
   }
