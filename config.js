@@ -22,9 +22,9 @@ export const CONFIG = {
     // Пул звуков плевка. Если непустой — берётся случайный на каждый плевок.
     // Загрузи файлы в assets/ и перечисли пути здесь.
     spitPool: [
-      // 'assets/spit-1.mp3',
-      // 'assets/spit-2.mp3',
-      // 'assets/spit-3.mp3',
+      'assets/spit-1.mp3',
+      'assets/spit-2.mp3',
+      'assets/spit-3.mp3',
     ],
     volume: 0.8,
   },
